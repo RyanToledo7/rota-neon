@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Rota Neon</title>
+  <meta name="description" content="Navegação com visual neon estilo jogo de corrida: rota, HUD de velocidade e alerta de radar.">
+  <meta name="theme-color" content="#05060c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rota Neon">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="mode-free">
+  <div id="map" aria-label="Mapa"></div>
+  <div id="danger-frame" aria-hidden="true"></div>
+
+  <!-- Tela inicial: o toque libera GPS, som e voz no iPhone -->
+  <div id="splash">
+    <div class="splash-inner">
+      <div class="logo">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 L54 56 L32 44 L10 56 Z" /></svg>
+        <div class="logo-text"><span>ROTA</span><b>NEON</b></div>
+      </div>
+      <button id="btn-start" class="btn-primary">TOQUE PARA LIGAR</button>
+      <p class="splash-note">Use com o celular preso no suporte. Não mexa no app dirigindo.</p>
+    </div>
+  </div>
+
+  <!-- Busca -->
+  <header id="search-bar">
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L21 21"/></svg>
+      <input id="search" type="search" placeholder="PARA ONDE?" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Buscar destino">
+      <button id="btn-clear" class="icon-btn" aria-label="Limpar" hidden>
+        <svg viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>
+      </button>
+    </div>
+    <ul id="results" hidden></ul>
+  </header>
+
+  <!-- Proxima manobra -->
+  <section id="maneuver" hidden>
+    <div class="m-icon" id="m-icon"></div>
+    <div class="m-body">
+      <div class="m-dist"><b id="m-dist">0</b><span id="m-unit">m</span></div>
+      <div class="m-instr" id="m-instr"></div>
+    </div>
+  </section>
+  <div id="then" hidden><span>DEPOIS</span><div id="then-icon"></div></div>
+
+  <!-- Alerta de radar -->
+  <div id="cam-alert" hidden>
+    <div class="cam-icon">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="1.5"/><path d="M16 10 L21 7.5 V16.5 L16 14"/><circle cx="9.5" cy="12" r="2.6"/></svg>
+    </div>
+    <div class="cam-body">
+      <div class="cam-kind" id="cam-kind">RADAR</div>
+      <div class="cam-dist" id="cam-dist">350 m</div>
+    </div>
+    <div class="cam-limit limit-sign" id="cam-limit" hidden><span>60</span></div>
+  </div>
+
+  <!-- HUD de velocidade -->
+  <div id="hud">
+    <div id="speedo">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <defs>
+          <linearGradient id="g-speed" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#00e5ff"/>
+            <stop offset="1" stop-color="#ff2bd6"/>
+          </linearGradient>
+        </defs>
+        <path class="arc-track" d="M27.4 92.6 A46 46 0 1 1 92.6 92.6"/>
+        <path id="arc-value" class="arc-value" d="M27.4 92.6 A46 46 0 1 1 92.6 92.6"/>
+      </svg>
+      <div class="spd"><b id="spd">0</b><span>KM/H</span></div>
+    </div>
+    <div id="limit" class="limit-sign" hidden><span id="limit-val">60</span></div>
+  </div>
+
+  <!-- Botoes flutuantes -->
+  <div id="fabs">
+    <button id="btn-recenter" class="fab" aria-label="Centralizar" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 3 L19 20 L12 16 L5 20 Z"/></svg>
+    </button>
+    <button id="btn-mute" class="fab" aria-label="Som">
+      <svg class="on" viewBox="0 0 24 24"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z"/><path d="M16.5 8.5 Q19 12 16.5 15.5 M19 6 Q23.5 12 19 18"/></svg>
+      <svg class="off" viewBox="0 0 24 24"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z"/><path d="M17 9 L22 14 M22 9 L17 14"/></svg>
+    </button>
+    <button id="btn-rate" class="fab fab-text" aria-label="Velocidade da simulação" hidden>x1</button>
+  </div>
+
+  <!-- Previa da rota -->
+  <section id="preview" class="sheet" hidden>
+    <div class="sheet-kicker">DESTINO</div>
+    <div class="sheet-title" id="pv-name"></div>
+    <div class="sheet-sub" id="pv-sub"></div>
+    <div class="stats">
+      <div><b id="pv-time">--</b><span>TEMPO</span></div>
+      <div><b id="pv-dist">--</b><span>DISTÂNCIA</span></div>
+      <div><b id="pv-eta">--</b><span>CHEGADA</span></div>
+    </div>
+    <div class="sheet-meta" id="pv-cams"></div>
+    <div class="sheet-actions">
+      <button id="btn-go" class="btn-primary">INICIAR</button>
+      <button id="btn-sim" class="btn-secondary">SIMULAR</button>
+      <button id="btn-cancel" class="btn-ghost" aria-label="Cancelar">
+        <svg viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- Barra da viagem -->
+  <section id="trip" hidden>
+    <div class="trip-stat trip-eta"><b id="tr-eta">--:--</b><span>CHEGADA</span></div>
+    <div class="trip-stat"><b id="tr-time">--</b><span>RESTANTE</span></div>
+    <div class="trip-stat"><b id="tr-dist">--</b><span>KM</span></div>
+    <button id="btn-end" class="btn-end" aria-label="Encerrar rota">
+      <svg viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>
+    </button>
+  </section>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/maplibre-gl.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
